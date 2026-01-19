@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>UFG NEXUS - Console</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        /* --- CORE VISUAL --- */
+        :root {
+            --bg-deep: #0b0f14;
+            --bg-tile: #1e2329;
+            --highlight: #008b8b; /* Será controlado pelo Dev */
+            --text: #e6e6e6;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', sans-serif; user-select: none; }
+        
+        body { 
+            background: radial-gradient(circle at 50% 50%, #1a2029, var(--bg-deep));
+            height: 100vh; overflow: hidden; color: var(--text); display: flex; flex-direction: column;
+            transition: filter 0.5s;
+        }
+
+        /* --- OVERLAYS (Boot, Update, Setup) --- */
+        .os-screen {
+            position: fixed; inset: 0; background: var(--bg-deep); z-index: 2000;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+        }
+        .hidden { display: none !important; }
+        .fade-in { animation: fadeIn 0.5s ease-out forwards; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+        /* Tela de Atualização (Instalação) */
+        #screen-installing { background: black; z-index: 3000; }
+        .update-spinner {
+            width: 70px; height: 70px; border: 6px solid #333; border-top: 6px solid var(--highlight); 
+            border-radius: 50%; animation: spin 1s linear infinite; margin-bottom: 30px;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .progress-track { width: 50%; height: 8px; background: #333; border-radius: 4px; overflow: hidden; margin-top: 20px; }
+        .progress-fill { height: 100%; background: var(--highlight); width: 0%; transition: width 0.2s; box-shadow: 0 0 15px var(--highlight); }
+
+        /* Setup Elements */
+        .setup-box { width: 450px; text-align: center; }
+        .nexus-input { width: 100%; padding: 15px; background: #222; border: 2px solid #444; color: white; text-align: center; font-size: 1.2rem; outline: none; margin-bottom: 20px; }
+        .nexus-input:focus { border-color: var(--highlight); background: black; }
+        .btn-action { padding: 12px 30px; background: var(--highlight); border: none; font-weight: bold; cursor: pointer; text-transform: uppercase; font-size: 1rem; border-radius: 4px; }
+
+        .avatar-grid { display: flex; gap: 20px; justify-content: center; margin-bottom: 30px; }
+        .avatar-opt { width: 90px; height: 90px; border-radius: 50%; border: 3px solid #444; cursor: pointer; background-size: cover; display: grid; place-items: center; transition: 0.2s; }
+        .avatar-opt:hover, .avatar-opt.selected { border-color: var(--highlight); transform: scale(1.1); color: var(--highlight); }
+
+        /* Boot Icon */
+        .boot-icon { font-size: 7rem; color: var(--text); animation: pulse 3s infinite; }
+        @keyframes pulse { 50% { text-shadow: 0 0 40px var(--highlight); transform: scale(1.05); } }
+
+        /* --- DASHBOARD --- */
+        #dashboard { padding: 50px; display: flex; flex-direction: column; height: 100%; }
+        
+        .dash-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px; }
+        .user-pill { display: flex; align-items: center; gap: 12px; background: rgba(0,0,0,0.4); padding: 8px 20px 8px 8px; border-radius: 50px; cursor: pointer; border: 1px solid transparent; transition: 0.2s; }
+        .user-pill:hover { border-color: rgba(255,255,255,0.3); background: rgba(0,0,0,0.6); }
+        .user-avatar { width: 40px; height: 40px; border-radius: 50%; background-size: cover; border: 2px solid white; }
+
+        .main-stage { display: flex; gap: 25px; height: 400px; margin-bottom: 30px; }
+        
+        .tile { 
+            background: var(--bg-tile); border-radius: 8px; cursor: pointer; position: relative; 
+            transition: transform 0.1s; display: flex; flex-direction: column; overflow: hidden; 
+        }
+        .tile:hover { outline: 4px solid var(--highlight); transform: scale(1.02); z-index: 10; box-shadow: 0 10px 40px rgba(0,0,0,0.6); }
+
+        .hero { flex: 0 0 600px; background-size: cover; background-position: center; }
+        .hero-info { margin-top: auto; padding: 30px; background: linear-gradient(to top, black, transparent); }
+
+        .apps-row { display: flex; gap: 20px; margin-top: auto; }
+        .app-tile { width: 180px; height: 110px; background: var(--bg-tile); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; font-weight: bold; font-size: 1.1rem; }
+        .notification-dot { width: 14px; height: 14px; background: #ff0055; border-radius: 50%; position: absolute; top: 12px; right: 12px; display: none; box-shadow: 0 0 8px #ff0055; }
+
+        /* --- JANELAS DE APPS --- */
+        #app-window {
+            position: absolute; inset: 0; background: var(--bg-deep); z-index: 100;
+            display: flex; flex-direction: column; animation: zoomApp 0.2s;
+        }
+        @keyframes zoomApp { from { transform: scale(0.95); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+        .app-top { padding: 30px 50px; background: #111; display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #222; }
+        .app-body { flex: 1; padding: 0; overflow-y: auto; display: flex; }
+
+        /* Settings Layout */
+        .settings-menu { width: 300px; background: #181818; border-right: 1px solid #333; padding-top: 20px; }
+        .settings-btn { padding: 20px 30px; color: #aaa; cursor: pointer; transition: 0.2s; display: flex; align-items: center; gap: 15px; font-size: 1.1rem; }
+        .settings-btn:hover { background: #222; color: white; }
+        .settings-btn.active { background: #222; color: white; border-left: 5px solid var(--highlight); }
+        .settings-content { flex: 1; padding: 50px; }
+        
+        .setting-card { background: #222; padding: 25px; margin-bottom: 20px; border-radius: 6px; display: flex; justify-content: space-between; align-items: center; }
+
+        /* Social Layout */
+        .social-body { padding: 40px; width: 100%; }
+        .friend-row { display: flex; align-items: center; gap: 15px; padding: 15px; background: #222; margin-bottom: 10px; border-radius: 6px; }
+        .status-led { width: 12px; height: 12px; border-radius: 50%; }
+        .online { background: #00ff88; box-shadow: 0 0 5px #00ff88; } .offline { background: #555; }
+
+        /* Lock Screen */
+        #lock-screen {
+            position: fixed; inset: 0; background: rgba(0,0,0,0.95); z-index: 3000;
+            color: #ff0055; display: flex; flex-direction: column; align-items: center; justify-content: center;
+        }
+        
+        /* Game Runner */
+        #game-runner { position: fixed; inset: 0; background: black; z-index: 500; display: flex; flex-direction: column; }
+        iframe { flex: 1; border: none; width: 100%; height: 100%; }
+        .game-bar { padding: 10px 20px; background: #111; color: #555; display: flex; justify-content: space-between; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <div id="lock-screen" class="hidden">
+        <i class="fas fa-ban fa-5x"></i>
+        <h1 style="margin-top: 20px;">BLOQUEIO ADMINISTRATIVO</h1>
+        <p>Aguarde a liberação do sistema.</p>
+    </div>
+
+    <div id="screen-installing" class="os-screen hidden" style="background: black;">
+        <div class="update-spinner"></div>
+        <h2>Atualizando Sistema...</h2>
+        <div class="progress-track"><div class="progress-fill" id="install-bar"></div></div>
+        <p style="color: #aaa; margin-top: 30px; font-weight: bold; font-size: 1.2rem;">Não feche, estamos atualizando!</p>
+        <p id="update-version-label" style="color: var(--highlight); margin-top: 10px;"></p>
+    </div>
+
+    <div id="boot" class="os-screen">
+        <i class="fas fa-xbox boot-icon"></i>
+    </div>
+
+    <div id="setup-1" class="os-screen hidden">
+        <div class="setup-box">
+            <i class="fas fa-fingerprint fa-4x" style="color: var(--highlight); margin-bottom: 20px;"></i>
+            <h2>IDENTIFICAÇÃO</h2>
+            <p style="color:#aaa; margin-bottom:20px;">Digite seu NEXUS ID</p>
+            <input type="text" id="gamertag-input" class="nexus-input" placeholder="Seu Nome">
+            <button class="btn-action" onclick="nextSetup()">Continuar</button>
+        </div>
+    </div>
+
+    <div id="setup-2" class="os-screen hidden">
+        <div class="setup-box">
+            <h2>AVATAR</h2>
+            <p style="color:#aaa; margin-bottom:20px;">Escolha ou carregue sua foto</p>
+            <div class="avatar-grid">
+                <label class="avatar-opt" style="border-style: dashed;">
+                    <i class="fas fa-camera" style="font-size: 1.5rem; color: #777;"></i>
+                    <input type="file" accept="image/*" style="display:none" onchange="uploadAvatar(this)">
+                </label>
+                <div class="avatar-opt" onclick="pickAvatar('https://img.freepik.com/free-psd/3d-illustration-person-with-sunglasses_23-2149436188.jpg')" style="background-image:url('https://img.freepik.com/free-psd/3d-illustration-person-with-sunglasses_23-2149436188.jpg')"></div>
+                <div class="avatar-opt" onclick="pickAvatar('https://img.freepik.com/free-psd/3d-illustration-person-with-punk-hair_23-2149436198.jpg')" style="background-image:url('https://img.freepik.com/free-psd/3d-illustration-person-with-punk-hair_23-2149436198.jpg')"></div>
+            </div>
+            <button class="btn-action" onclick="finishSetup()">Entrar no Nexus</button>
+        </div>
+    </div>
+
+    <div id="dashboard" class="hidden fade-in">
+        <div class="dash-header">
+            <div class="user-pill" onclick="openApp('Settings')">
+                <div class="user-avatar" id="dash-img"></div>
+                <span id="dash-name" style="font-weight: bold;">User</span>
+            </div>
+            <div style="font-weight: bold; color: #aaa;" id="clock">12:00</div>
+        </div>
+
+        <div class="main-stage">
+            <div class="tile hero" id="hero-tile" onclick="openApp('Library')">
+                <div class="hero-info">
+                    <h1 id="hero-title">Starfield</h1>
+                    <span style="background: white; color: black; padding: 2px 8px; font-weight: bold; font-size: 0.9rem;">JOGAR AGORA</span>
+                </div>
+            </div>
+
+            <div style="display: flex; flex-direction: column; gap: 15px;">
+                <div style="display: flex; gap: 15px;">
+                    <div class="tile" style="width: 135px; height: 135px; background: #004e92; display: grid; place-items: center; font-size: 2.5rem;"><i class="fas fa-gamepad"></i></div>
+                    <div class="tile" style="width: 135px; height: 135px; background: #ff416c; display: grid; place-items: center; font-size: 2.5rem;"><i class="fas fa-car"></i></div>
+                </div>
+                <div class="tile" style="flex: 1; width: 285px; background: #1a1a1a; display: flex; align-items: center; padding: 25px; border-left: 4px solid var(--highlight);" onclick="openApp('Social')">
+                    <div>
+                        <div style="color: var(--highlight); font-weight: bold; font-size: 1.2rem;">SOCIAL</div>
+                        <div id="friends-count" style="color: #aaa;">Amigos Online</div>
+                    </div>
+                    <i class="fas fa-user-friends fa-2x" style="margin-left: auto; color: #333;"></i>
+                </div>
+            </div>
+        </div>
+
+        <div class="apps-row">
+            <div class="tile app-tile" onclick="openApp('Library')"><i class="fas fa-layer-group fa-2x"></i> Meus Jogos</div>
+            <div class="tile app-tile" onclick="openApp('Store')"><i class="fas fa-shopping-bag fa-2x"></i> Store</div>
+            <div class="tile app-tile" onclick="openApp('Settings')">
+                <i class="fas fa-cog fa-2x"></i> Configurações
+                <div id="update-badge" class="notification-dot"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="app-window" class="hidden">
+        <div class="app-top">
+            <h2 id="app-title">App Name</h2>
+            <button onclick="closeApp()" style="background:transparent; border:1px solid #ff0055; color:#ff0055; padding:8px 20px; cursor:pointer; font-weight:bold;">FECHAR (B)</button>
+        </div>
+        <div id="app-content" class="app-body">
+            </div>
+    </div>
+
+    <div id="game-runner" class="hidden">
+        <div class="game-bar">
+            <span>UFG EMULATOR</span>
+            <span onclick="closeGame()" style="cursor:pointer; color:#ff0055;">SAIR [ESC]</span>
+        </div>
+        <iframe id="game-frame" sandbox="allow-scripts allow-same-origin"></iframe>
+    </div>
+
+    <script>
+        // --- ESTADO GLOBAL ---
+        let user = { name: "Gamer", avatar: "" };
+        let system = { version: "Nexus v1.0", pendingUpdate: null };
+        let friends = [ {name: "MasterChief", status: "online"}, {name: "Cortana", status: "offline"} ];
+
+        // --- LOOP DE SINCRONIZAÇÃO (500ms) ---
+        setInterval(() => {
+            // 1. Reset
+            if(localStorage.getItem('nexus_reset_signal')) {
+                localStorage.clear();
+                location.reload();
+            }
+
+            // 2. Config Visual
+            const conf = JSON.parse(localStorage.getItem('nexus_live_config'));
+            if(conf) {
+                document.documentElement.style.setProperty('--highlight', conf.color);
+                document.getElementById('hero-title').innerText = conf.title;
+                document.getElementById('hero-tile').style.backgroundImage = `url('${conf.bg}')`;
+            }
+
+            // 3. Manutenção
+            const locked = localStorage.getItem('nexus_maintenance_mode') === 'true';
+            const lockScreen = document.getElementById('lock-screen');
+            if(locked) lockScreen.classList.remove('hidden');
+            else lockScreen.classList.add('hidden');
+
+            // 4. Update Pendente
+            const pending = localStorage.getItem('nexus_pending_update');
+            if(pending && pending !== system.version && pending !== system.pendingUpdate) {
+                system.pendingUpdate = pending;
+                document.getElementById('update-badge').style.display = 'block';
+                // Refresh em tempo real se a tela de config estiver aberta
+                if(!document.getElementById('app-window').classList.contains('hidden') 
+                   && document.getElementById('app-title').innerText === 'Configurações') {
+                     renderSettings('system');
+                }
+            }
+        }, 500);
+
+        // --- INICIALIZAÇÃO ---
+        window.onload = function() {
+            if(localStorage.getItem('ufg_user')) {
+                user = JSON.parse(localStorage.getItem('ufg_user'));
+                if(localStorage.getItem('ufg_system')) system = JSON.parse(localStorage.getItem('ufg_system'));
+                if(localStorage.getItem('ufg_friends')) friends = JSON.parse(localStorage.getItem('ufg_friends'));
+                loadDashboard();
+            } else {
+                setTimeout(() => {
+                    document.getElementById('boot').classList.add('hidden');
+                    document.getElementById('setup-1').classList.remove('hidden');
+                }, 2500);
+            }
+            startClock();
+        };
+
+        // --- SETUP ---
+        function nextSetup() {
+            const val = document.getElementById('gamertag-input').value;
+            if(!val) return alert("Digite um nome!");
+            user.name = val;
+            document.getElementById('setup-1').classList.add('hidden');
+            document.getElementById('setup-2').classList.remove('hidden');
+        }
+
+        function pickAvatar(url) {
+            user.avatar = url;
+            document.querySelectorAll('.avatar-opt').forEach(e => e.classList.remove('selected'));
+            event.target.classList.add('selected');
+        }
+
+        function uploadAvatar(input) {
+            const file = input.files[0];
+            const reader = new FileReader();
+            reader.onload = e => {
+                user.avatar = e.target.result;
+                input.parentElement.style.backgroundImage = `url(${e.target.result})`;
+                input.parentElement.classList.add('selected');
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function finishSetup() {
+            if(!user.avatar) user.avatar = "https://img.freepik.com/free-psd/3d-illustration-person-with-sunglasses_23-2149436188.jpg";
+            localStorage.setItem('ufg_user', JSON.stringify(user));
+            loadDashboard();
+            document.getElementById('setup-2').classList.add('hidden');
+        }
+
+        function loadDashboard() {
+            document.getElementById('dash-name').innerText = user.name;
+            document.getElementById('dash-img').style.backgroundImage = `url(${user.avatar})`;
+            document.getElementById('friends-count').innerText = friends.length + " Amigos";
+            document.getElementById('boot').classList.add('hidden');
+            document.getElementById('dashboard').classList.remove('hidden');
+        }
+
+        // --- APPS & JANELAS ---
+        function openApp(name, tab = 'system') {
+            const win = document.getElementById('app-window');
+            const title = document.getElementById('app-title');
+            const content = document.getElementById('app-content');
+            
+            title.innerText = name === 'Settings' ? 'Configurações' : name;
+            content.innerHTML = "";
+            win.classList.remove('hidden');
+
+            if(name === 'Settings') renderSettings(tab);
+            if(name === 'Library') renderLibrary(content);
+            if(name === 'Social') renderSocial(content);
+            if(name === 'Store') content.innerHTML = "<h1 style='margin:auto'>Loja Offline</h1>";
+        }
+
+        function closeApp() {
+            document.getElementById('app-window').classList.add('hidden');
+        }
+
+        // RENDER: CONFIGURAÇÕES
+        function renderSettings(activeTab) {
+            const content = document.getElementById('app-content');
+            
+            let html = `
+                <div class="settings-menu">
+                    <div class="settings-btn ${activeTab === 'system' ? 'active' : ''}" onclick="renderSettings('system')"><i class="fas fa-microchip"></i> Sistema</div>
+                    <div class="settings-btn ${activeTab === 'account' ? 'active' : ''}" onclick="renderSettings('account')"><i class="fas fa-user"></i> Conta</div>
+                    <div class="settings-btn ${activeTab === 'personalization' ? 'active' : ''}" onclick="renderSettings('personalization')"><i class="fas fa-paint-roller"></i> Personalização</div>
+                </div>
+                <div class="settings-content">
+            `;
+
+            if(activeTab === 'system') {
+                let updateCard = `<div class="setting-card"><span>Seu sistema está atualizado.</span><i class="fas fa-check" style="color:#00ff88"></i></div>`;
+                
+                if(system.pendingUpdate) {
+                    updateCard = `
+                        <div class="setting-card" style="border: 1px solid var(--highlight); background: #1a1a1a;">
+                            <div>
+                                <h3 style="color:var(--highlight); margin-bottom:5px;">Atualização Disponível: ${system.pendingUpdate}</h3>
+                                <p style="font-size:0.9rem; color:#aaa;">Novos recursos de segurança e performance.</p>
+                            </div>
+                            <button class="btn-action" onclick="triggerInstall()">ATUALIZAR AGORA</button>
+                        </div>
+                    `;
+                }
+
+                html += `
+                    <h2 style="margin-bottom:20px;">Informações do Sistema</h2>
+                    <div class="setting-card">
+                        <span>Versão Atual</span>
+                        <span style="color:#aaa">${system.version}</span>
+                    </div>
+                    ${updateCard}
+                    <div class="setting-card">
+                        <span>Espaço Livre</span>
+                        <span>450GB</span>
+                    </div>
+                `;
+            } else if(activeTab === 'account') {
+                html += `
+                    <h2 style="margin-bottom:20px;">Conta Nexus</h2>
+                    <div class="setting-card">
+                        <span>Gamertag</span>
+                        <input type="text" value="${user.name}" id="edit-name" style="background:#111; border:none; padding:10px; color:white;">
+                    </div>
+                    <button class="btn-action" onclick="saveName()">Salvar</button>
+                `;
+            } else {
+                html += `<h2>Personalização</h2><p>As cores são gerenciadas pelo Administrador no momento.</p>`;
+            }
+
+            html += `</div>`;
+            content.innerHTML = html;
+        }
+
+        function saveName() {
+            user.name = document.getElementById('edit-name').value;
+            localStorage.setItem('ufg_user', JSON.stringify(user));
+            loadDashboard();
+            alert("Salvo!");
+        }
+
+        // PROCESSO DE UPDATE (TELA CHEIA)
+        function triggerInstall() {
+            closeApp();
+            const screen = document.getElementById('screen-installing');
+            const bar = document.getElementById('install-bar');
+            const label = document.getElementById('update-version-label');
+            
+            label.innerText = "Instalando " + system.pendingUpdate;
+            screen.classList.remove('hidden');
+
+            let w = 0;
+            const int = setInterval(() => {
+                w += Math.random() * 2;
+                if(w > 100) w = 100;
+                bar.style.width = w + '%';
+
+                if(w === 100) {
+                    clearInterval(int);
+                    setTimeout(() => {
+                        system.version = system.pendingUpdate;
+                        system.pendingUpdate = null;
+                        localStorage.setItem('ufg_system', JSON.stringify(system));
+                        document.getElementById('update-badge').style.display = 'none';
+                        screen.classList.add('hidden');
+                        alert("Atualização concluída com sucesso!");
+                    }, 1000);
+                }
+            }, 50);
+        }
+
+        // RENDER: BIBLIOTECA
+        function renderLibrary(container) {
+            const games = JSON.parse(localStorage.getItem('nexus_games_db') || "[]");
+            if(games.length === 0) return container.innerHTML = "<h2 style='text-align:center; margin-top:50px; color:#555;'>Nenhum jogo instalado.</h2>";
+
+            let grid = `<div style="display:grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap:20px; padding:40px;">`;
+            games.forEach(g => {
+                const safeCode = encodeURIComponent(g.code);
+                grid += `
+                    <div class="tile" style="height:180px; align-items:center; justify-content:center; background:#222;" onclick="launchGame('${safeCode}')">
+                        <i class="fas fa-gamepad fa-4x" style="color:var(--highlight); margin-bottom:15px;"></i>
+                        <span style="font-weight:bold; font-size:1.1rem;">${g.name}</span>
+                    </div>
+                `;
+            });
+            grid += "</div>";
+            container.innerHTML = grid;
+        }
+
+        // RENDER: SOCIAL
+        function renderSocial(container) {
+            let html = `<div class="social-body">
+                <div style="display:flex; gap:10px; margin-bottom:20px;">
+                    <input type="text" id="friend-input" placeholder="Gamertag..." style="flex:1; padding:10px; background:#111; border:1px solid #333; color:white;">
+                    <button class="btn-action" onclick="addFriend()">ADD</button>
+                </div>
+                <h3>Amigos (${friends.length})</h3>
+                <br>
+            `;
+            friends.forEach(f => {
+                html += `
+                    <div class="friend-row">
+                        <div class="user-avatar" style="background:#333;"></div>
+                        <div style="flex:1;"><b>${f.name}</b><br><small style="color:#777;">${f.status}</small></div>
+                        <div class="status-led ${f.status}"></div>
+                    </div>
+                `;
+            });
+            html += "</div>";
+            container.innerHTML = html;
+        }
+
+        function addFriend() {
+            const val = document.getElementById('friend-input').value;
+            if(!val) return;
+            friends.push({name: val, status: "offline"});
+            localStorage.setItem('ufg_friends', JSON.stringify(friends));
+            renderSocial(document.getElementById('app-content'));
+            loadDashboard(); // Update count on dash
+        }
+
+        // GAME RUNNER
+        function launchGame(encoded) {
+            const code = decodeURIComponent(encoded);
+            document.getElementById('game-runner').classList.remove('hidden');
+            document.getElementById('game-frame').srcdoc = `<style>body{background:black;color:white;display:flex;justify-content:center;align-items:center;height:100vh;margin:0;font-family:sans-serif}</style>${code}`;
+        }
+        function closeGame() {
+            document.getElementById('game-runner').classList.add('hidden');
+            document.getElementById('game-frame').srcdoc = "";
+        }
+
+        function startClock() {
+            setInterval(() => {
+                const d = new Date();
+                document.getElementById('clock').innerText = `${d.getHours()}:${String(d.getMinutes()).padStart(2,'0')}`;
+            }, 1000);
+        }
+
+        document.addEventListener('keydown', e => { if(e.key === "Escape") { closeGame(); closeApp(); } });
+
+    </script>
+</body>
+</html>
